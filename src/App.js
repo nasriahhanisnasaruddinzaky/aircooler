@@ -1576,7 +1576,7 @@ export default function App() {
                     <Calendar size={18} className="text-cyan-600" />
                     <div>
                       <h3 className="text-sm font-extrabold text-slate-900">Channel Graph — {selectedReportDate}</h3>
-                      <p className="text-xs text-slate-500">Logged at 60-second intervals (not every second)</p>
+                      <p className="text-xs text-slate-500">Logged at 60-second interval</p>
                     </div>
                   </div>
 
