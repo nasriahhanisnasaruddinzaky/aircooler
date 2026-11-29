@@ -182,6 +182,8 @@ export default function App() {
   const [activityLogs, setActivityLogs] = useState([]);
 
   const lastStoredDhtMsRef = useRef(0);
+  const prevPowerRef = useRef(null);
+  const lastLoggedIrKeyRef = useRef('');
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -307,8 +309,26 @@ export default function App() {
         }
 
         if (val.acControl) {
+          const remotePower = Boolean(val.acControl.power);
+          const isIrChange =
+            prevPowerRef.current !== null &&
+            prevPowerRef.current !== remotePower &&
+            val.acControl.lastChangedByUid === 'ir_remote';
+
+          prevPowerRef.current = remotePower;
+
+          if (isIrChange) {
+            const irEventKey = `${remotePower ? 'ON' : 'OFF'}_${val.acControl.lastChangedAt || remotePower}`;
+            if (lastLoggedIrKeyRef.current !== irEventKey) {
+              lastLoggedIrKeyRef.current = irEventKey;
+              setTimeout(() => {
+                logActivity(`IR Remote has turned ${remotePower ? 'ON' : 'OFF'} the aircond.`);
+              }, 0);
+            }
+          }
+
           setAcControl({
-            power: Boolean(val.acControl.power),
+            power: remotePower,
             targetTemp: Number(val.acControl.targetTemp ?? 25),
             lastChangedBy: val.acControl.lastChangedBy || 'System',
             lastChangedByUid: val.acControl.lastChangedByUid || '',
@@ -1544,7 +1564,6 @@ export default function App() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900">System Reports</h2>
-                  {/* <p className="text-xs text-slate-500">ThingSpeak-style time-series graph &amp; day-by-day DHT22 readings (logged every 60s)</p> */}
                 </div>
                 <div className="flex items-center gap-2">
                   <button
