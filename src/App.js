@@ -1544,7 +1544,7 @@ export default function App() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900">System Reports</h2>
-                  <p className="text-xs text-slate-500">ThingSpeak-style time-series graph &amp; day-by-day DHT22 readings (logged every 60s)</p>
+                  {/* <p className="text-xs text-slate-500">ThingSpeak-style time-series graph &amp; day-by-day DHT22 readings (logged every 60s)</p> */}
                 </div>
                 <div className="flex items-center gap-2">
                   <button
