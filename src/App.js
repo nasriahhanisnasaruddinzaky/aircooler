@@ -41,6 +41,7 @@ import {
   Save,
   Play,
   CalendarClock,
+  ThermometerSun,
   Snowflake,
   Smile,
   Flame,
@@ -131,6 +132,15 @@ export default function App() {
     manualOverrideDate: ''
   });
 
+  // Hot-Temp Auto-ON Trigger State (turns Air Cooler ON when DHT22 temp >= thresholdTemp)
+  const [hotTempTrigger, setHotTempTrigger] = useState({
+    enabled: false,
+    thresholdTemp: 30,
+    updatedBy: ''
+  });
+  const [trigEnabledInput, setTrigEnabledInput] = useState(false);
+  const [trigThresholdInput, setTrigThresholdInput] = useState(30);
+
   // Personal Profile & Preset State
   const [dbUserName, setDbUserName] = useState('');
   const [personalPreset, setPersonalPreset] = useState(25);
@@ -184,6 +194,7 @@ export default function App() {
   const lastStoredDhtMsRef = useRef(0);
   const prevPowerRef = useRef(null);
   const lastLoggedIrKeyRef = useRef('');
+  const hotTempTriggeredActiveRef = useRef(false);
 
   const showToast = (msg) => {
     setToastMsg(msg);
@@ -337,6 +348,17 @@ export default function App() {
           });
         }
 
+        if (val.hotTempTrigger) {
+          const trig = {
+            enabled: Boolean(val.hotTempTrigger.enabled),
+            thresholdTemp: Number(val.hotTempTrigger.thresholdTemp ?? 30),
+            updatedBy: val.hotTempTrigger.updatedBy || ''
+          };
+          setHotTempTrigger(trig);
+          setTrigEnabledInput(trig.enabled);
+          setTrigThresholdInput(trig.thresholdTemp);
+        }
+
         if (val.schedule) {
           setSchedule(val.schedule);
           setSchedTimeInput(val.schedule.time || '16:30');
@@ -405,6 +427,41 @@ export default function App() {
       unsubscribeUser();
     };
   }, [currentUser]);
+
+  // Hot-Temp Auto-ON Trigger Engine: When DHT22 temp reaches/exceeds thresholdTemp, turn Air Cooler ON
+  useEffect(() => {
+    if (!currentUser || !hotTempTrigger.enabled) {
+      hotTempTriggeredActiveRef.current = false;
+      return;
+    }
+
+    const roomTemp = Number(sensorData.temperature);
+    const threshold = Number(hotTempTrigger.thresholdTemp);
+
+    if (roomTemp < threshold) {
+      hotTempTriggeredActiveRef.current = false;
+      return;
+    }
+
+    if (roomTemp >= threshold && !acControl.power && !hotTempTriggeredActiveRef.current) {
+      hotTempTriggeredActiveRef.current = true;
+      const now = new Date();
+
+      update(ref(database, 'acControl'), {
+        power: true,
+        lastChangedBy: `Auto-Cool (>=${threshold}°C)`,
+        lastChangedByUid: 'hot_temp_trigger',
+        lastChangedAt: now.toISOString(),
+        lastChangedTimeStr: now.toLocaleTimeString(),
+        manualOverrideDate: getTodayDateStr()
+      });
+
+      logActivity(
+        `Auto-Cool turned ON the air cooler because DHT22 temp (${roomTemp}°C) reached ${threshold}°C.`
+      );
+      showToast(`Auto-Cool ON: DHT22 ${roomTemp}°C >= ${threshold}°C`);
+    }
+  }, [currentUser, hotTempTrigger, sensorData.temperature, acControl.power]);
 
   // Available dates & filtered DHT22 logs for System Reports
   const availableDhtDates = useMemo(() => {
@@ -651,6 +708,26 @@ export default function App() {
 
   const handleApplyPreset = () => {
     requestTargetTempChange(personalPreset, true);
+  };
+
+  const handleSaveHotTempTrigger = async (e) => {
+    e.preventDefault();
+    hotTempTriggeredActiveRef.current = false;
+    await set(ref(database, 'hotTempTrigger'), {
+      enabled: trigEnabledInput,
+      thresholdTemp: Number(trigThresholdInput),
+      updatedBy: currentUserName
+    });
+    await logActivity(
+      trigEnabledInput
+        ? `${currentUserName} enabled Auto-Cool ON when room temp reaches ${trigThresholdInput}°C.`
+        : `${currentUserName} disabled Auto-Cool ON trigger.`
+    );
+    showToast(
+      trigEnabledInput
+        ? `Auto-Cool ON saved (>= ${trigThresholdInput}°C)`
+        : 'Auto-Cool ON disabled'
+    );
   };
 
   const handleSaveSchedule = async (e) => {
@@ -1173,7 +1250,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Auto-ON Schedule: Centered Start Time on iPad + (- / +) Target Temp */}
+                {/* Auto-ON Schedule */}
                 <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 min-w-0">
                   <div className="flex items-center gap-2">
                     <CalendarClock size={20} className="text-cyan-600 shrink-0" />
@@ -1235,6 +1312,70 @@ export default function App() {
                     </div>
                   </form>
                 </div>
+              </div>
+
+              {/* Single Hot-Temp Auto-ON Trigger */}
+              <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <ThermometerSun size={20} className="text-amber-500 shrink-0" />
+                    <div>
+                      <h3 className="text-base font-extrabold text-slate-900">Hot-Temp Auto-ON</h3>
+                      <p className="text-xs text-slate-500">
+                        Turn air cooler ON automatically when room sensor reaches your selected temperature (Current: <strong>{sensorData.temperature}°C</strong>)
+                      </p>
+                    </div>
+                  </div>
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold border self-start sm:self-auto ${
+                    hotTempTrigger.enabled
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : 'bg-slate-100 border-slate-200 text-slate-500'
+                  }`}>
+                    {hotTempTrigger.enabled ? `Active (${hotTempTrigger.thresholdTemp}°C)` : 'Disabled'}
+                  </span>
+                </div>
+
+                <form onSubmit={handleSaveHotTempTrigger} className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-500 mb-1">Turn ON Air Cooler At Room Temp (°C)</label>
+                    <div className="flex items-center justify-between w-full min-h-[44px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl box-border">
+                      <button
+                        type="button"
+                        onClick={() => setTrigThresholdInput((prev) => Math.max(20, prev - 1))}
+                        disabled={trigThresholdInput <= 20}
+                        className="w-8 h-8 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 active:bg-slate-200 text-slate-800 font-black text-base flex items-center justify-center shrink-0 disabled:opacity-40"
+                      >
+                        −
+                      </button>
+                      <span className="font-mono text-base font-black text-slate-900 text-center">
+                        {trigThresholdInput}°C
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setTrigThresholdInput((prev) => Math.min(40, prev + 1))}
+                        disabled={trigThresholdInput >= 40}
+                        className="w-8 h-8 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 active:bg-slate-200 text-slate-800 font-black text-base flex items-center justify-center shrink-0 disabled:opacity-40"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={trigEnabledInput}
+                        onChange={(e) => setTrigEnabledInput(e.target.checked)}
+                        className="w-4 h-4 accent-cyan-600 rounded"
+                      />
+                      Enable Hot-Temp Auto-ON
+                    </label>
+                    <button type="submit" className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl shrink-0">
+                      Save
+                    </button>
+                  </div>
+                </form>
               </div>
 
               {/* Comfort Feedback & Personal Range Suggestion */}
