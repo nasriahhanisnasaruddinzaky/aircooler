@@ -1118,8 +1118,8 @@ export default function App() {
               </div>
 
               {/* Personal Preset & Auto-ON Schedule */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 min-w-0">
+                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 min-w-0">
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-base font-extrabold text-slate-900">Personal Temperature Preset</h3>
@@ -1173,9 +1173,10 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+                {/* Auto-ON Schedule: Centered Start Time on iPad + (- / +) Target Temp */}
+                <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4 min-w-0">
                   <div className="flex items-center gap-2">
-                    <CalendarClock size={20} className="text-cyan-600" />
+                    <CalendarClock size={20} className="text-cyan-600 shrink-0" />
                     <div>
                       <h3 className="text-base font-extrabold text-slate-900">Auto-ON Schedule</h3>
                       <p className="text-xs text-slate-500">Set time and temperature for automatic ON</p>
@@ -1183,23 +1184,52 @@ export default function App() {
                   </div>
 
                   <form onSubmit={handleSaveSchedule} className="space-y-3">
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                      <div className="min-w-0 overflow-hidden">
                         <label className="block text-[11px] font-bold text-slate-500 mb-1">Start Time</label>
-                        <input type="time" value={schedTimeInput} onChange={(e) => setSchedTimeInput(e.target.value)} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" />
+                        <div className="flex items-center justify-center w-full min-h-[42px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl box-border">
+                          <input
+                            type="time"
+                            value={schedTimeInput}
+                            onChange={(e) => setSchedTimeInput(e.target.value)}
+                            style={{ width: 'auto', maxWidth: '100%' }}
+                            className="bg-transparent text-xs font-bold text-slate-800 text-center focus:outline-none"
+                          />
+                        </div>
                       </div>
-                      <div>
+
+                      <div className="min-w-0 overflow-hidden">
                         <label className="block text-[11px] font-bold text-slate-500 mb-1">Target Temp (°C)</label>
-                        <input type="number" min="16" max="30" value={schedTempInput} onChange={(e) => setSchedTempInput(Number(e.target.value))} className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" />
+                        <div className="flex items-center justify-between w-full min-h-[42px] px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl box-border">
+                          <button
+                            type="button"
+                            onClick={() => setSchedTempInput((prev) => Math.max(16, prev - 1))}
+                            disabled={schedTempInput <= 16}
+                            className="w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 active:bg-slate-200 text-slate-800 font-black text-sm flex items-center justify-center shrink-0 disabled:opacity-40"
+                          >
+                            −
+                          </button>
+                          <span className="font-mono text-sm font-black text-slate-900 text-center px-1">
+                            {schedTempInput}°C
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSchedTempInput((prev) => Math.min(30, prev + 1))}
+                            disabled={schedTempInput >= 30}
+                            className="w-7 h-7 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 active:bg-slate-200 text-slate-800 font-black text-sm flex items-center justify-center shrink-0 disabled:opacity-40"
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center justify-between gap-2 pt-1">
                       <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                         <input type="checkbox" checked={schedEnabledInput} onChange={(e) => setSchedEnabledInput(e.target.checked)} className="w-4 h-4 accent-cyan-600 rounded" />
                         Enable Daily Auto-ON
                       </label>
-                      <button type="submit" className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl">
+                      <button type="submit" className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl shrink-0">
                         Save Schedule
                       </button>
                     </div>
