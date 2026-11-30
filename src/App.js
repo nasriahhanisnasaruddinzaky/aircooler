@@ -117,10 +117,11 @@ export default function App() {
 
   // Live Sensor Data
   const [sensorData, setSensorData] = useState({
-    temperature: 30,
-    humidity: 70,
-    lastUpdated: new Date().toLocaleTimeString()
+    temperature: 0,
+    humidity: 0,
+    lastUpdated: '-'
   });
+  const [hasLiveSensorUpdate, setHasLiveSensorUpdate] = useState(false);
 
   // Shared AC Control State
   const [acControl, setAcControl] = useState({
@@ -192,6 +193,7 @@ export default function App() {
   const [activityLogs, setActivityLogs] = useState([]);
 
   const lastStoredDhtMsRef = useRef(0);
+  const initialSnapshotLoadedRef = useRef(false);
   const prevPowerRef = useRef(null);
   const lastLoggedIrKeyRef = useRef('');
   const hotTempTriggeredActiveRef = useRef(false);
@@ -252,9 +254,9 @@ export default function App() {
     });
   };
 
-  // Persist incoming DHT22 readings into /sensorHistory every 60s (ThingSpeak-style interval)
+  // Persist live DHT22 readings into /sensorHistory every 60s after initial load (not on page refresh)
   useEffect(() => {
-    if (!currentUser) return;
+    if (!currentUser || !hasLiveSensorUpdate) return;
     if (sensorData.temperature === 0 && sensorData.humidity === 0) return;
 
     const nowMs = Date.now();
@@ -276,11 +278,13 @@ export default function App() {
       temperature: Number(sensorData.temperature),
       humidity: Number(sensorData.humidity)
     }).catch(() => {});
-  }, [currentUser, sensorData.temperature, sensorData.humidity]);
+  }, [currentUser, hasLiveSensorUpdate, sensorData.temperature, sensorData.humidity]);
 
   // Listen to Shared RTDB
   useEffect(() => {
     if (!currentUser) return;
+    initialSnapshotLoadedRef.current = false;
+    setHasLiveSensorUpdate(false);
 
     const rootRef = ref(database);
     const unsubscribeData = onValue(rootRef, (snapshot) => {
@@ -291,6 +295,13 @@ export default function App() {
         const timeNow = new Date().toLocaleTimeString();
 
         setSensorData({ temperature: temp, humidity: hum, lastUpdated: timeNow });
+
+        if (!initialSnapshotLoadedRef.current) {
+          initialSnapshotLoadedRef.current = true;
+          lastStoredDhtMsRef.current = Date.now();
+        } else {
+          setHasLiveSensorUpdate(true);
+        }
 
         setHistoryLogs((prev) => {
           const newEntry = {
@@ -430,7 +441,7 @@ export default function App() {
 
   // Hot-Temp Auto-ON Trigger Engine: When DHT22 temp reaches/exceeds thresholdTemp, turn Air Cooler ON
   useEffect(() => {
-    if (!currentUser || !hotTempTrigger.enabled) {
+    if (!currentUser || !hotTempTrigger.enabled || !hasLiveSensorUpdate) {
       hotTempTriggeredActiveRef.current = false;
       return;
     }
@@ -461,7 +472,7 @@ export default function App() {
       );
       showToast(`Auto-Cool ON: DHT22 ${roomTemp}°C >= ${threshold}°C`);
     }
-  }, [currentUser, hotTempTrigger, sensorData.temperature, acControl.power]);
+  }, [currentUser, hotTempTrigger, hasLiveSensorUpdate, sensorData.temperature, acControl.power]);
 
   // Available dates & filtered DHT22 logs for System Reports
   const availableDhtDates = useMemo(() => {
@@ -764,13 +775,16 @@ export default function App() {
 
   const comfortSuggestion = useMemo(() => {
     const comfortableEntries = userFeedbackList.filter(
-      (f) => f.rating === 'Comfortable' || f.rating === 'Selesa'
+      (f) => (f.rating === 'Comfortable' || f.rating === 'Selesa') && f.setTemp !== undefined
     );
     if (comfortableEntries.length < 2) return null;
 
-    const temps = comfortableEntries.map((f) =>
-      Math.round(Number(f.setTemp !== undefined ? f.setTemp : f.roomTemp))
-    );
+    const temps = comfortableEntries
+      .map((f) => Math.round(Number(f.setTemp)))
+      .filter((t) => t >= 16 && t <= 30);
+
+    if (temps.length < 2) return null;
+
     const minT = Math.min(...temps);
     const maxT = Math.max(...temps);
     const rangeValues = [];
@@ -778,7 +792,7 @@ export default function App() {
       rangeValues.push(t);
     }
 
-    return { min: minT, max: maxT, count: comfortableEntries.length, options: rangeValues };
+    return { min: minT, max: maxT, count: temps.length, options: rangeValues };
   }, [userFeedbackList]);
 
   useEffect(() => {
