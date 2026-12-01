@@ -119,7 +119,7 @@ export default function App() {
   const [sensorData, setSensorData] = useState({
     temperature: 0,
     humidity: 0,
-    lastUpdated: '-'
+    lastUpdated: 'Last saved (offline)'
   });
   const [hasLiveSensorUpdate, setHasLiveSensorUpdate] = useState(false);
 
@@ -292,22 +292,48 @@ export default function App() {
         const val = snapshot.val();
         const temp = val.temperature !== undefined ? Number(val.temperature) : 0;
         const hum = val.humidity !== undefined ? Number(val.humidity) : 0;
-        const timeNow = new Date().toLocaleTimeString();
-
-        setSensorData({ temperature: temp, humidity: hum, lastUpdated: timeNow });
+        const liveTimeStr = new Date().toLocaleTimeString();
 
         if (!initialSnapshotLoadedRef.current) {
           initialSnapshotLoadedRef.current = true;
           lastStoredDhtMsRef.current = Date.now();
+
+          let initialUpdatedLabel = val.lastSensorUpdate || '';
+          if (!initialUpdatedLabel && val.sensorHistory) {
+            const entries = Object.values(val.sensorHistory).sort(
+              (a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0)
+            );
+            if (entries.length > 0 && entries[0].timeStr) {
+              initialUpdatedLabel = `${entries[0].date || ''} ${entries[0].timeStr}`.trim();
+            }
+          }
+          if (!initialUpdatedLabel) {
+            initialUpdatedLabel = 'Last saved (offline)';
+          }
+
+          setSensorData({
+            temperature: temp,
+            humidity: hum,
+            lastUpdated: initialUpdatedLabel
+          });
         } else {
           setHasLiveSensorUpdate(true);
+          setSensorData({
+            temperature: temp,
+            humidity: hum,
+            lastUpdated: liveTimeStr
+          });
+
+          if (val.temperature !== undefined || val.humidity !== undefined) {
+            update(ref(database), { lastSensorUpdate: liveTimeStr }).catch(() => {});
+          }
         }
 
         setHistoryLogs((prev) => {
           const newEntry = {
             id: `read-${Date.now()}`,
             timestamp: new Date().toISOString(),
-            timeStr: timeNow,
+            timeStr: liveTimeStr,
             temperature: temp,
             humidity: hum
           };
